@@ -31,12 +31,15 @@ public class MainActivity extends AppCompatActivity {
 
     public void pickFromGallery(View v) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.KITKAT) {
-            startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*"),
-                    REQUEST_PICK_IMAGE);
+            Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+            intent.setType("image/*");
+            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            startActivityForResult(intent, REQUEST_PICK_IMAGE);
         } else {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("image/*");
+            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
             startActivityForResult(intent, REQUEST_KITKAT_PICK_IMAGE);
         }
     }
@@ -46,19 +49,43 @@ public class MainActivity extends AppCompatActivity {
         super.onActivityResult(requestCode, resultCode, data);
         if (resultCode == Activity.RESULT_OK) {
             switch (requestCode) {
-
                 case REQUEST_PICK_IMAGE:
                     if (data != null) {
-                        Uri uri = data.getData();
-                        compressImage(uri);
+                        if (data.getClipData() != null) {
+                            // Multiple images selected
+                            int count = data.getClipData().getItemCount();
+                            for (int i = 0; i < count; i++) {
+                                Uri uri = data.getClipData().getItemAt(i).getUri();
+                                compressImage(uri);
+                            }
+                        } else if (data.getData() != null) {
+                            // Single image selected
+                            Uri uri = data.getData();
+                            compressImage(uri);
+                        } else {
+                            Log.e("======", "========图片为空======");
+                        }
                     } else {
                         Log.e("======", "========图片为空======");
                     }
                     break;
                 case REQUEST_KITKAT_PICK_IMAGE:
                     if (data != null) {
-                        Uri uri = ensureUriPermission(this, data);
-                        compressImage(uri);
+                        if (data.getClipData() != null) {
+                            // Multiple images selected
+                            int count = data.getClipData().getItemCount();
+                            for (int i = 0; i < count; i++) {
+                                Uri uri = data.getClipData().getItemAt(i).getUri();
+                                Uri persistedUri = ensureUriPermission(this, data);
+                                compressImage(persistedUri);
+                            }
+                        } else if (data.getData() != null) {
+                            // Single image selected
+                            Uri uri = ensureUriPermission(this, data);
+                            compressImage(uri);
+                        } else {
+                            Log.e("======", "====-----==图片为空======");
+                        }
                     } else {
                         Log.e("======", "====-----==图片为空======");
                     }

@@ -6,6 +6,8 @@ import android.graphics.Canvas;
 import android.graphics.Rect;
 
 import java.io.ByteArrayOutputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
 
 public class NativeUtil {
 
@@ -38,15 +40,61 @@ public class NativeUtil {
         Canvas canvas = new Canvas(result);
         Rect rect = new Rect(0, 0, resultW, resultH);
         canvas.drawBitmap(bitmap, null, rect, null);
-        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        int options = 80;//100不压缩品质
-        result.compress(Bitmap.CompressFormat.JPEG, options, baos);
-        while (baos.toByteArray().length > maxByte) {
-            baos.reset();
+        
+        // Check if bitmap has alpha channel (transparency)
+        boolean hasAlpha = bitmap.hasAlpha();
+        Bitmap.CompressFormat format = hasAlpha ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG;
+        
+        // For PNG, we need to use a different approach since the native library doesn't support PNG compression
+        if (hasAlpha) {
+            // Use Android's built-in PNG compression for transparent images
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            int options = 100;
+            result.compress(Bitmap.CompressFormat.PNG, options, baos);
+            
+            // PNG doesn't support quality adjustment, so we can only resize
+            while (baos.toByteArray().length > maxByte) {
+                baos.reset();
+                // Reduce size by 10% each time
+                resultW = (int) (resultW * 0.9);
+                resultH = (int) (resultH * 0.9);
+                
+                if (resultW < 10 || resultH < 10) break;
+                
+                Bitmap resized = Bitmap.createBitmap(resultW, resultH, Config.ARGB_8888);
+                Canvas resizedCanvas = new Canvas(resized);
+                Rect resizedRect = new Rect(0, 0, resultW, resultH);
+                resizedCanvas.drawBitmap(bitmap, null, resizedRect, null);
+                
+                resized.compress(Bitmap.CompressFormat.PNG, options, baos);
+                
+                result.recycle();
+                result = resized;
+            }
+            
+            // Save the PNG bitmap
+            try {
+                FileOutputStream fos = new FileOutputStream(filePath);
+                fos.write(baos.toByteArray());
+                fos.flush();
+                fos.close();
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
+        } else {
+            // Use the native JPEG compression for non-transparent images
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            int options = 80;//100不压缩品质
             result.compress(Bitmap.CompressFormat.JPEG, options, baos);
-            options -= 10;
+            while (baos.toByteArray().length > maxByte) {
+                baos.reset();
+                options -= 10;
+                if (options < 0) options = 0;
+                result.compress(Bitmap.CompressFormat.JPEG, options, baos);
+            }
+            NativeUtil.saveBitmap(result, options, filePath, true);
         }
-        NativeUtil.saveBitmap(result, options, filePath, true);
+        
         if (!result.isRecycled()) {
             result.recycle();
             result = null;
